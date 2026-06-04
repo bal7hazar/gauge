@@ -3,24 +3,21 @@ import { nextInt, type RngState, seedRng } from "./rng";
 
 export type GameStatus = "playing" | "over";
 
-/** Where a placed/stashed number comes from. */
-export type Source = "hand" | "reserve";
-
 export interface GameState {
-  /** Inclusive draw bounds, carried so the reducer stays self-contained. */
+  /** Inclusive draw bounds for hand numbers. */
   drawMin: number;
   drawMax: number;
-  /** Hand size to refill to, and the reserve capacity. */
+  /** Inclusive bounds for a gauge target; a fresh one is drawn on each clear. */
+  targetMin: number;
+  targetMax: number;
+  /** Hand size to refill to once empty. */
   handSize: number;
-  reserveSize: number;
-  /** Fixed target of each gauge, randomized at run start. */
+  /** Current target of each gauge; redrawn when that gauge is cleared. */
   targets: number[];
   /** Current sum of each gauge; starts at 0, resets to 0 on a clear. */
   gauges: number[];
   /** Numbers in hand; refills to handSize only once fully empty. */
   hand: number[];
-  /** Deferred numbers; up to reserveSize. */
-  reserve: number[];
   /** Σ of the targets of all gauges cleared so far (CONTEXT.md §5). */
   score: number;
   /** Number of actions taken so far (survival length). */
@@ -77,21 +74,9 @@ export function legalGaugesFor(state: GameState, n: number): number[] {
   return indices;
 }
 
-/** Whether any held number (hand or reserve) fits any gauge. */
-export function anyNumberFits(state: GameState): boolean {
-  return [...state.hand, ...state.reserve].some(
-    (n) => legalGaugesFor(state, n).length > 0,
-  );
-}
-
-/** Whether a stash is possible: a hand number to move and reserve room. */
-export function canStash(state: GameState): boolean {
-  return state.hand.length > 0 && state.reserve.length < state.reserveSize;
-}
-
-/** Whether the player has any legal action left. */
+/** Whether any hand number fits any gauge — the only thing keeping the run alive. */
 export function hasLegalMove(state: GameState): boolean {
-  return anyNumberFits(state) || canStash(state);
+  return state.hand.some((n) => legalGaugesFor(state, n).length > 0);
 }
 
 // --- transitions ------------------------------------------------------------
@@ -108,12 +93,12 @@ function refill(state: GameState): GameState {
   return { ...state, hand, rng };
 }
 
-/** Mark the run over if no legal action remains. */
+/** Mark the run over if no legal placement remains. */
 function settle(state: GameState): GameState {
   return hasLegalMove(state) ? state : { ...state, status: "over" };
 }
 
-/** Start a fresh run: random targets, all gauges at 0, full hand, empty reserve. */
+/** Start a fresh run: random targets, all gauges at 0, full hand. */
 export function createGame(config: GaugeConfig, seed: number): GameState {
   let rng = seedRng(seed);
   const [targets, afterTargets] = drawMany(
@@ -134,12 +119,12 @@ export function createGame(config: GaugeConfig, seed: number): GameState {
   return settle({
     drawMin: config.drawMin,
     drawMax: config.drawMax,
+    targetMin: config.targetMin,
+    targetMax: config.targetMax,
     handSize: config.handSize,
-    reserveSize: config.reserveSize,
     targets,
     gauges: targets.map(() => 0),
     hand,
-    reserve: [],
     score: 0,
     turn: 0,
     lastClearedIndex: null,
@@ -149,37 +134,38 @@ export function createGame(config: GaugeConfig, seed: number): GameState {
 }
 
 /**
- * Action (A): place the number at `slotIndex` of `source` onto `gaugeIndex`.
+ * Place the hand number at `slotIndex` onto `gaugeIndex`, returning the next state.
  *
  * Pure: never mutates `state`. Illegal placements (overshoot, bad index,
- * game over) are rejected by returning the input state unchanged.
+ * game over) are rejected by returning the input state unchanged. On an exact
+ * hit the gauge clears, scores its target, and is replaced by a fresh gauge
+ * with a new random target.
  */
 export function place(
   state: GameState,
-  source: Source,
   slotIndex: number,
   gaugeIndex: number,
 ): GameState {
   if (state.status !== "playing") return state;
-
-  const pool = source === "hand" ? state.hand : state.reserve;
-  if (slotIndex < 0 || slotIndex >= pool.length) return state;
+  if (slotIndex < 0 || slotIndex >= state.hand.length) return state;
   if (gaugeIndex < 0 || gaugeIndex >= state.gauges.length) return state;
 
-  const n = pool[slotIndex];
+  const n = state.hand[slotIndex];
   if (!canPlaceOn(state, n, gaugeIndex)) return state;
 
-  const hand = source === "hand" ? removeAt(state.hand, slotIndex) : state.hand;
-  const reserve =
-    source === "reserve" ? removeAt(state.reserve, slotIndex) : state.reserve;
-
+  const targets = [...state.targets];
   const gauges = [...state.gauges];
   const filled = gauges[gaugeIndex] + n;
   let score = state.score;
+  let rng = state.rng;
   let lastClearedIndex: number | null = null;
-  if (filled === state.targets[gaugeIndex]) {
-    // Exact hit: clear the gauge, score its target, reset to 0.
-    score += state.targets[gaugeIndex];
+
+  if (filled === targets[gaugeIndex]) {
+    // Exact hit: score the cleared target, then spawn a fresh gauge.
+    score += targets[gaugeIndex];
+    const [newTarget, next] = nextInt(rng, state.targetMin, state.targetMax);
+    rng = next;
+    targets[gaugeIndex] = newTarget;
     gauges[gaugeIndex] = 0;
     lastClearedIndex = gaugeIndex;
   } else {
@@ -189,35 +175,13 @@ export function place(
   return settle(
     refill({
       ...state,
-      hand,
-      reserve,
+      hand: removeAt(state.hand, slotIndex),
+      targets,
       gauges,
       score,
       lastClearedIndex,
       turn: state.turn + 1,
-    }),
-  );
-}
-
-/**
- * Action (B): stash the hand number at `handIndex` into the reserve.
- *
- * Pure. Rejected (returns input state) if the reserve is full, the index is
- * invalid, or the game is over.
- */
-export function stash(state: GameState, handIndex: number): GameState {
-  if (state.status !== "playing") return state;
-  if (state.reserve.length >= state.reserveSize) return state;
-  if (handIndex < 0 || handIndex >= state.hand.length) return state;
-
-  const n = state.hand[handIndex];
-  return settle(
-    refill({
-      ...state,
-      hand: removeAt(state.hand, handIndex),
-      reserve: [...state.reserve, n],
-      lastClearedIndex: null,
-      turn: state.turn + 1,
+      rng,
     }),
   );
 }
