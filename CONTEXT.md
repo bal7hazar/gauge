@@ -8,7 +8,7 @@
 A **full-client** (no backend, no smart contract) **solo, score-chasing** number game called **Gauge**, as a playable web prototype.
 
 - **Scope of this phase:** single-player, client-only. All randomness (the number draws) is generated client-side. There is **no** on-chain logic, server, or persistence yet.
-- **One-line pitch:** each turn you get a random number and drop it into one of several gauges; fill a gauge to **exactly** its target to clear it for points; you may never overshoot; you lose when the drawn number fits nowhere.
+- **One-line pitch:** you juggle a small hand of numbers (plus a reserve) and drop them into gauges; fill a gauge to **exactly** its target to clear it for points; you may never overshoot; you lose when nothing you hold fits anywhere.
 - **Part of a wider suite:** Gauge belongs to a planned family of small, hypercasual, fully-on-chain, number-themed games (alongside Nums, Rumm, and the Skyjo Solo prototype). This phase is a client-first prototype; the game logic is kept pure so it can later be ported to an on-chain/Dojo context (validation is trivial on-chain — just sums and comparisons).
 - **The eventual competitive frame** (out of scope here): a run's score is meant to be compared against the **average** of all runs (for a later reward layer). For now we only produce a single-run score.
 
@@ -16,28 +16,33 @@ A **full-client** (no backend, no smart contract) **solo, score-chasing** number
 
 The suite is designed against three filters; Gauge is a deliberate, accepted profile:
 1. **Fair** ✓ — the loss is always **self-inflicted**: you lose because your own past placements left every gauge with too little slack, never because of an unpreventable draw. There is no "dead on arrival" generation; it is a score game, so a bad streak just ends the run sooner.
-2. **Luck-dominated** ✓ — the draw sequence dominates the outcome, which compresses the skill gap.
+2. **Luck-dominated** ~ — the draws still dominate, but the hand-of-3 + reserve deliberately hand agency back to the player (to fix a "too lucky" playtest), so luck is dialed down in exchange for control/fun.
 3. **Anti-bot** ~ (modest, accepted) — the core skill (managing "awkward remainders" / slack across gauges) resists a naïve one-line greedy but is not bot-proof; a strong bot plays it well. This is an **accepted limitation** — do **not** add anti-bot machinery.
 
 ## 3. Core mechanic
 
-- **Gauges:** a small set of gauges (v1: **3**). Each gauge has a fixed **target** value and a **current sum** that starts at **0**.
-- **Draw:** each turn, a single random integer **n** is produced from a fixed distribution (v1: **uniform over `[1, 15]`**, independent each turn — no deck/depletion).
-- **Placement rule:** the player adds **n** to **exactly one** gauge, and only to a gauge where `current + n ≤ target`. Overshooting is **never allowed**.
-- **Clear:** if `current + n == target` (an **exact** hit), the gauge **clears**: it scores points and its current sum resets to **0**, free to be filled again.
-- **Lockout (loss):** if **n cannot be legally placed on any gauge** (every gauge would overshoot), the game **ends**.
+- **Gauges:** a small set of gauges (v1: **3**). Each gauge has a **target** (v1: a random integer in **[10, 30]**, fixed for the run) and a **current sum** starting at **0**.
+- **Hand:** the player holds a **hand of 3 numbers**, each a random integer (v1: **uniform `[1, 9]`**, independent). The hand **refills to 3** only once it is **completely empty** (you work through a batch of 3 before getting 3 new ones).
+- **Reserve:** a side store holding **up to 3 numbers**. The player may move a number from the hand into the reserve to defer it.
+- **Placement rule:** the player adds a number (from hand or reserve) to **one** gauge where `current + n ≤ target`. Overshooting is **never allowed**.
+- **Clear:** if `current + n == target` (an **exact** hit), the gauge **clears**: it scores points and resets to **0**, free to be filled again.
+- **Lockout (loss):** the game ends when **no available number (hand + reserve) fits any gauge** and the player **cannot defer** (reserve full / hand empty) — i.e. no legal move remains.
 
 ## 4. Turn structure
 
-Start of game: score = **0**. All gauges at 0.
+Start of game: score = **0**. All gauges at 0. The hand is filled with 3 numbers; the reserve is empty.
 
-Each turn:
-1. A number **n** is drawn from the distribution.
-2. If **at least one** gauge can legally accept it (`current + n ≤ target`), the player **must** add **n** to one such gauge of their choice.
-   - If that placement hits the target exactly → the gauge **clears** (+points, reset to 0).
-3. If **no** gauge can accept it → **game over**.
+Each turn the player performs **exactly one** action:
+- **(A) Place** one number (from the **hand** or the **reserve**) onto a gauge where it fits (`current + n ≤ target`). An exact hit **clears** the gauge (+points, reset to 0). The number leaves play.
+- **(B) Stash** one number from the **hand** into the **reserve** (only if the reserve has room). The number is deferred for later.
 
-There is **no turn cost** and **no win state**: the game is **endless survival**, and surviving longer means more chances to clear gauges for more points.
+After the action, if the **hand is empty**, it immediately **refills to 3** new numbers.
+
+**Lockout (game over):** when the player has **no legal action** — no hand-or-reserve number fits any gauge, and no stash is possible (reserve full or hand empty).
+
+There is **no turn cost** and **no win state**: the game is **endless survival**; surviving longer means more chances to clear gauges for more points.
+
+> Note: the hand (3) + reserve (3) give up to **6 numbers** of flexibility. This is the main lever that fights the "too lucky / blocked too fast" feel — but watch for the opposite failure (lockout becomes too rare → game too easy). Tune via gauge count / targets / reserve size.
 
 ## 5. Scoring
 
@@ -52,24 +57,29 @@ The target difficulty is roughly a **50% chance of a "short/bad" run**. The thre
 | Parameter        | v1 value             | Effect on difficulty |
 |------------------|----------------------|----------------------|
 | Number of gauges | **3**                | More gauges = more placement flexibility = easier |
-| Targets          | **30 / 50 / 70**     | Larger/odder targets = harder to hit exactly |
-| Draw range       | **uniform `[1, 15]`**| Bigger numbers vs. small remaining slack = more lockouts |
+| Targets          | **random in [10, 30]** per gauge, fixed for the run | Bigger/varied targets = more depth; varied targets help exact-hits |
+| Draw range       | **uniform `[1, 9]`** | Max draw (9) < min target (10) → every gauge has depth; small (~10) gauges still a bit coarse |
+| Hand size        | **3** (refill when empty) | More = more choice = easier |
+| Reserve size     | **3**                | More = more deferral = easier (main over-easy risk) |
 
-> Reference config used in design examples (smaller/faster, for tests): 3 gauges `10 / 15 / 20`, draws `[1, 9]`.
+> History: earlier configs felt too lucky / blocked too fast — `30/50/70` draws `[1,15]`, then `5-10` draws `[1,9]` (ratio ≈ 1, too coarse). The fix: (a) keep max draw below the smallest target, and (b) add hand+reserve agency.
 
 ## 7. Rules decisions & open questions
 
 ### Decided (v1)
-- **Overshoot is illegal, not "grilling".** A number that would exceed a gauge simply cannot go there; you lose only when it fits **nowhere**. (Alternative considered and rejected for v1: overshooting "grills"/locks a gauge.)
+- **Hand of 3 + reserve of up to 3.** The player chooses which number to place and may stash awkward numbers; the hand refills only when empty. (Added to fix the "too lucky / blocked too fast" playtest feedback.)
+- **Gauge targets random in [10, 30]; draws uniform [1, 9].** Max draw kept below the smallest target for depth/control.
+- **Overshoot is illegal, not "grilling".** A number that would exceed a gauge simply cannot go there; you lose only when no legal move remains. (Alternative rejected: overshooting "grills"/locks a gauge.)
 - **Draws are i.i.d. uniform**, no depletion (unlike Skyjo's deck).
 - **Endless survival**, no turn cost, no win condition.
 - **Score = Σ cleared targets.**
 
-### Open (minor — sensible defaults assumed; confirm)
-1. **Exact v1 numbers** (gauge count / targets / draw range) — placeholders above; settle by playtest to hit ~50%.
-2. **Score formula** — assumed `Σ cleared targets`. Alternatives: count of clears, or survival turns. Confirm.
-3. **Non-uniform draw distribution** as an extra tuning lever — assumed **not** needed for v1 (uniform). Confirm.
-4. **Deterministic seeding** — for reproducible runs/tests we will support a seedable RNG; the live game uses a fresh seed.
+### Open (confirm)
+1. **Hand/reserve interaction model** (as specified in §4): place-from-hand-or-reserve vs. stash-from-hand; refill when hand empty; lockout = no legal move. Confirm this is the intended model.
+2. **Difficulty after adding flexibility** — main risk is the game becoming **too easy** (lockout too rare). Tune gauge count / targets / reserve size by playtest to land ~50%.
+3. **Score formula** — assumed `Σ cleared targets`. Alternatives: count of clears, or survival turns. Confirm.
+4. **Number of gauges / exact target range** — `3` gauges, targets `[10,30]`; revisit by playtest.
+5. **Deterministic seeding** — seedable RNG for reproducible runs/tests; live game uses a fresh seed.
 
 ## 8. Tech direction (proposed — confirm)
 
