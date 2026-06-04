@@ -1,0 +1,240 @@
+:root {
+  --bg: #0a0a0f;
+  --surface: #14141c;
+  --line: #262633;
+  --text: #e8e8f0;
+  --muted: #6b6b85;
+  --accent: #4cc9f0;
+  --clear: #7CFFB2;
+  --over: #ff5d6c;
+  --font: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+
+.app {
+  height: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: clamp(1rem, 4vh, 2.5rem) clamp(1rem, 5vw, 2rem);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(1rem, 4vh, 2rem);
+}
+
+.app__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.app__title {
+  font-size: clamp(1.4rem, 5vw, 2rem);
+  letter-spacing: 0.4em;
+  font-weight: 700;
+}
+
+.app__score {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1;
+}
+
+.app__score-label {
+  font-size: 0.7rem;
+  letter-spacing: 0.2em;
+  color: var(--muted);
+}
+
+.app__score-value {
+  font-size: clamp(1.6rem, 6vw, 2.4rem);
+  font-weight: 700;
+  color: var(--accent);
+}
+
+/* Incoming draw — the single number to place. */
+.draw {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.draw__label {
+  font-size: 0.7rem;
+  letter-spacing: 0.3em;
+  color: var(--muted);
+}
+
+.draw__value {
+  font-size: clamp(3rem, 16vw, 5rem);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.draw__value--over {
+  color: var(--over);
+}
+
+/* The set of gauges. */
+.board {
+  flex: 1;
+  display: flex;
+  gap: clamp(0.75rem, 3vw, 1.5rem);
+  align-items: stretch;
+  min-height: 0;
+}
+
+.gauge {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: clamp(0.5rem, 2vw, 1rem);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.1s ease;
+}
+
+.gauge--playable:hover {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+}
+
+.gauge--clear:hover {
+  border-color: var(--clear);
+}
+
+.gauge--locked {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.gauge__meter {
+  position: relative;
+  flex: 1;
+  width: clamp(2.5rem, 12vw, 4rem);
+  background: var(--bg);
+  border-radius: 8px;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+}
+
+.gauge__fill {
+  width: 100%;
+  background: var(--accent);
+  border-radius: 0 0 8px 8px;
+  transition: height 0.25s ease;
+}
+
+.gauge--clear .gauge__fill {
+  background: var(--clear);
+}
+
+/* Ghost preview of where the current draw would land. */
+.gauge__preview {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.12),
+    rgba(255, 255, 255, 0.12) 4px,
+    transparent 4px,
+    transparent 8px
+  );
+  transition: height 0.15s ease;
+}
+
+.gauge--clear .gauge__preview {
+  background: rgba(124, 255, 178, 0.25);
+}
+
+.gauge__readout {
+  font-size: clamp(1rem, 4vw, 1.4rem);
+  font-weight: 700;
+}
+
+.gauge__sep {
+  color: var(--muted);
+  margin: 0 0.15em;
+}
+
+.gauge__target {
+  color: var(--muted);
+}
+
+.gauge__slack {
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+
+.app__footer {
+  text-align: center;
+  min-height: 4rem;
+}
+
+.hint {
+  font-size: 0.85rem;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.hint em {
+  color: var(--text);
+  font-style: normal;
+}
+
+.gameover {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.gameover__text {
+  color: var(--over);
+  font-size: 0.9rem;
+}
+
+.btn {
+  font-family: inherit;
+  font-size: 0.9rem;
+  letter-spacing: 0.1em;
+  padding: 0.6rem 1.4rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.btn--primary:hover {
+  border-color: var(--accent);
+}
