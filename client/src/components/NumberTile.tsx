@@ -6,7 +6,7 @@ interface NumberTileProps {
   onClick: () => void;
 }
 
-/** A single held number — in the hand or the reserve — that can be selected. */
+/** A single held number in the hand that can be selected for placement. */
 export function NumberTile({
   value,
   selected,
@@ -24,9 +24,4 @@ export function NumberTile({
       {value}
     </button>
   );
-}
-
-/** An empty reserve slot placeholder. */
-export function EmptySlot() {
-  return <span className="tile tile--empty" aria-hidden="true" />;
 }

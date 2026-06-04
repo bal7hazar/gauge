@@ -235,16 +235,6 @@ body {
   opacity: 0.6;
 }
 
-.tile--empty {
-  background: transparent;
-  border-style: dashed;
-  cursor: default;
-}
-
-.tile--empty:hover {
-  border-color: var(--line);
-}
-
 .app__footer {
   text-align: center;
   min-height: 3rem;
